@@ -8,16 +8,21 @@ thumb: thumb.jpg
 draft: false
 ---
 
-_A first look at what CloudNativePG 1.31 will bring to PostgreSQL credentials:
-a `DatabaseRole` can now generate its own password, keep it in a Secret the
-operator owns, shape it with criteria and rotate it on a schedule, with
-PostgreSQL enforcing the lifetime through `VALID UNTIL`. The feature is merged
-but not yet released, so this recipe anticipates 1.31 and shows how to try it
-today on the latest development snapshot._
+_What CloudNativePG 1.31 brings to PostgreSQL credentials: a `DatabaseRole`
+can now generate its own password, keep it in a Secret the operator owns, shape
+it with criteria and rotate it on a schedule, with PostgreSQL enforcing the
+lifetime through `VALID UNTIL`. The recipe walks through the feature on a local
+Kind cluster built with the CNPG Playground._
 
 <!--more-->
 
 ---
+
+{{< alert "circle-info" >}}
+Updated on 18 December 2026 for the CloudNativePG 1.31.0 release. The recipe
+was first published on 24 October 2026, when the feature was merged but not
+yet released, and the instructions then relied on a development snapshot.
+{{< /alert >}}
 
 When CloudNativePG 1.30 introduced the `DatabaseRole` resource, I wrote about
 [declarative roles and passwordless TLS]({{< relref "../20260706-databaserole-tls-client-certificates/index.md" >}})
@@ -26,43 +31,54 @@ password, you still had to create the Secret holding it beforehand. The
 operator would apply the password, but where it came from, and how long it
 stayed the same, was entirely your problem.
 
-That gap closed yesterday, when the
+That gap closes with CloudNativePG 1.31, released on 10 December 2026. The
 [pull request](https://github.com/cloudnative-pg/cloudnative-pg/pull/11337)
-that lets the operator generate the password of a `DatabaseRole` was merged. It
-will be part of CloudNativePG 1.31, due in the last quarter of the year, and
-it is not in any released version yet.
+that lets the operator generate the password of a `DatabaseRole` is part of it.
+For an overview of the whole release, read my article on
+[CloudNativePG 1.31]({{< relref "../20261210-cloudnativepg-1-31/index.md" >}}).
 
 The feature was requested by some of our customers at EDB, and we were happy
 to contribute it to the CloudNativePG open source project, where it closes the
 long-standing issue
 [#3788](https://github.com/cloudnative-pg/cloudnative-pg/issues/3788).
 
-## Trying it today
+## Setting up a local test environment
 
-To test it you need the latest development snapshot of the operator, built
-from the current trunk. The documentation describes how to install it from the
-[cloudnative-pg/artifacts](https://github.com/cloudnative-pg/artifacts)
-repository:
+You need a Kubernetes cluster with CloudNativePG 1.31 installed. The fastest
+way to get one on your laptop is the
+[CNPG Playground]({{< relref "../20240920-cnpg-playground/index.md" >}}), which
+provisions Kind clusters and deploys the latest stable release of the operator
+(1.31.0 at the time of writing), together with cert-manager and a
+`ClusterImageCatalog` with the latest PostgreSQL images.
+
+The prerequisites are [Docker](https://www.docker.com/),
+[Kind](https://kind.sigs.k8s.io/), `kubectl`, the
+[`cnpg` plugin](https://cloudnative-pg.io/docs/current/kubectl-plugin/) and
+[`cmctl`](https://cert-manager.io/docs/reference/cmctl/). This recipe needs a
+single cluster, so pass `setup.sh` one arbitrary region name. The
+`REQUIREMENTS_ONLY` variable skips the demo databases:
 
 ```sh
-curl -sSfL \
-  https://raw.githubusercontent.com/cloudnative-pg/artifacts/main/manifests/operator-manifest.yaml | \
-  kubectl apply --server-side -f -
+git clone https://github.com/cloudnative-pg/cnpg-playground.git
+cd cnpg-playground
+
+# Create a single local Kind cluster, labelled "passwords"
+./scripts/setup.sh passwords
+
+# Deploy CloudNativePG, cert-manager and the image catalog only
+REQUIREMENTS_ONLY=true ./demo/setup.sh
 ```
 
-{{< alert >}}
-Snapshots are not for production, so use a throwaway cluster, for instance
-on kind. Everything below is based on the merged code and its documentation,
-and the behaviour may still change before the release.
-{{< /alert >}}
+The playground configures `kubectl` for you, and `./scripts/info.sh` prints the
+context to use. When you are done, `./scripts/teardown.sh` removes everything.
+The environment is for learning only, so do not use it for production.
 
 {{< alert "circle-info" >}}
-The documentation for the feature is already published, in the
-[role management page](https://cloudnative-pg.io/docs/devel/declarative_role_management)
-of the development version. Every documentation link in this recipe points
-there, rather than to the usual `current` version, because `current` only
-reflects the latest release and 1.31 is not out yet. Once it is, those pages
-will be available under `current` too.
+If you already have a cluster, install the operator following the
+[installation instructions](https://cloudnative-pg.io/docs/current/installation_upgrade/).
+Remember that 1.31 changes some defaults for new clusters and, for existing
+ones, triggers a one-time rolling update. The "Upgrading to 1.31.0" section of
+the documentation has the details.
 {{< /alert >}}
 
 ## The password stanza
@@ -272,16 +288,16 @@ A few rules are worth remembering:
 
 The last two points matter for GitOps workflows, where a mode change is
 simply a diff in a pull request. The [reference
-documentation](https://cloudnative-pg.io/docs/devel/declarative_role_management#mode-generate)
+documentation](https://cloudnative-pg.io/docs/current/declarative_role_management#mode-generate)
 has the full transition table.
 
 ## Generate, or let someone else generate
 
 Does this make the External Secrets Operator (ESO) redundant? Not at all, and
-I tested the integration too. If your organisation already keeps credentials in a vault
-and distributes them with ESO, `mode: secret` pointing at the Secret that ESO
+I tested the integration too. If your organisation already keeps credentials
+in a vault and distributes them with ESO, `mode: secret` pointing at the Secret that ESO
 produces remains the right choice, and the documentation now includes a
-[worked example](https://cloudnative-pg.io/docs/devel/cncf-projects/external-secrets#managing-the-password-of-a-databaserole)
+[worked example](https://cloudnative-pg.io/docs/current/cncf-projects/external-secrets#managing-the-password-of-a-databaserole)
 with ESO's password generator. `mode: generate` is for the many cases where
 nothing external is needed: the credential is born, lives and dies with the
 role, and no extra component has to be installed and kept healthy for that to
@@ -291,22 +307,19 @@ work.
 
 With generated passwords, a `DatabaseRole` becomes a complete declaration of
 an identity: its attributes, its authentication (a password, a client
-certificate or both) and the lifecycle of its credentials. Rotation is a field, not a
-cron job, and the lifetime is enforced by PostgreSQL through `VALID UNTIL`
+certificate or both) and the lifecycle of its credentials. Rotation is a
+field, not a cron job, and the lifetime is enforced by PostgreSQL through `VALID UNTIL`
 rather than by good intentions.
 
-Another important feature is planned for 1.31 as well: configurable `duration`
-and `renewBefore` for the TLS client certificates of a `DatabaseRole` (which I
-covered in
+1.31 also adds optional `duration` and `renewBefore` fields to the
+`clientCertificate` stanza of a `DatabaseRole` (which I covered in
 [Recipe 25]({{< relref "../20260706-databaserole-tls-client-certificates/index.md" >}})),
-so that certificates get the same lifecycle controls as passwords. It is
-tracked in
-[issue #11312](https://github.com/cloudnative-pg/cloudnative-pg/issues/11312).
+so that certificates get the same lifecycle controls as passwords, per role
+rather than operator-wide.
 
-Since the feature is only just merged, feedback now is worth more than
-feedback later. If you try the snapshot, tell us what works, what surprises
-you and what is missing, either on the pull request or on the CloudNativePG
-community's
+Now that the feature is released, your feedback matters more than ever. Tell
+us what works, what surprises you and what is missing, by opening an issue or
+joining the CloudNativePG community on
 [CNCF Slack](https://github.com/cloudnative-pg#getting-in-touch).
 
 ---

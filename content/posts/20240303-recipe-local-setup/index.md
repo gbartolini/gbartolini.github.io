@@ -19,8 +19,9 @@ your future CloudNativePG explorations with a fully open source stack._
 
 <!--more-->
 
-_NOTE: this article has been updated on August 6th, 2026 with the most recent
-versions of `kind` and `cloudnative-pg`. You might also be interested in
+_NOTE: this article has been updated on December 18th, 2026 with the most
+recent versions of `kind` and `cloudnative-pg` (1.31.0, which runs PostgreSQL
+19 by default). You might also be interested in
 the [CNPG Playground project]({{< relref "../20240920-cnpg-playground/index.md">}})
 that was launched in the meantime._
 
@@ -53,7 +54,7 @@ kind version
 ```
 
 On my laptop, as of the time of the last update, the output is
-`kind v0.32.0 go1.26.3 darwin/arm64`.
+`kind v0.33.0 go1.27.0 darwin/arm64`.
 
 Now, proceed to establish your initial local Kubernetes cluster for
 CloudNativePG with:
@@ -66,7 +67,7 @@ Upon execution, you'll observe the following output:
 
 ```console
 Creating cluster "cnpg" ...
- ✓ Ensuring node image (kindest/node:v1.36.1) 🖼
+ ✓ Ensuring node image (kindest/node:v1.37.0) 🖼️
  ✓ Preparing nodes 📦
  ✓ Writing configuration 📜
  ✓ Starting control-plane 🕹️
@@ -77,7 +78,7 @@ You can now use your cluster with:
 
 kubectl cluster-info --context kind-cnpg
 
-Thanks for using kind! 😊
+Have a question, bug, or feature request? Let us know! https://kind.sigs.k8s.io/#community 🙂
 ```
 
 There you have it – the `cnpg` Kubernetes cluster is now operational within
@@ -105,12 +106,12 @@ installation of CloudNativePG.
 To deploy the latest stable version, refer to the
 [CloudNativePG documentation for instructions on installing the operator via Kubernetes manifests](https://cloudnative-pg.io/docs/current/installation_upgrade/#directly-using-the-operator-manifest).
 
-For instance, to install version 1.30.0, the latest available at the time of
+For instance, to install version 1.31.0, the latest available at the time of
 writing, use the following command:
 
 ```sh
 kubectl apply --server-side -f \
-  https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.30/releases/cnpg-1.30.0.yaml
+  https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.31/releases/cnpg-1.31.0.yaml
 ```
 
 This command creates a `Deployment` resource named `cnpg-controller-manager`
@@ -189,7 +190,7 @@ On my laptop, the output is:
 
 ```console
 NAME              AGE   INSTANCES   READY   STATUS                     PRIMARY
-cluster-example   75s   3           3       Cluster in healthy state   cluster-example-1
+cluster-example   53s   3           3       Cluster in healthy state   cluster-example-1
 ```
 
 Congratulations! You now have your first PostgreSQL cluster up and running with
@@ -221,31 +222,31 @@ This command typically yields output similar to:
 ```console
 Cluster Summary
 Name                     default/cluster-example
-System ID:               7591231340975534109
-PostgreSQL Image:        ghcr.io/cloudnative-pg/postgresql:18.4-system-trixie
+System ID:               7720680555904188447
+PostgreSQL Image:        ghcr.io/cloudnative-pg/postgresql:19.0-system-trixie
 Primary instance:        cluster-example-1
-Primary promotion time:  2026-08-06 09:22:17 +0000 UTC (1m14s)
+Primary promotion time:  2026-12-18 16:23:46 +0000 UTC (34s)
 Status:                  Cluster in healthy state
 Instances:               3
 Ready instances:         3
 Size:                    128M
-Current Write LSN:       0/6000060 (Timeline: 1 - WAL File: 000000010000000000000006)
+Current Write LSN:       0/06055490 (Timeline: 1 - WAL File: 000000010000000000000006)
 
 Continuous Backup not configured
 
 Streaming Replication status
 Replication Slots Enabled
-Name               Sent LSN   Write LSN  Flush LSN  Replay LSN  Write Lag  Flush Lag  Replay Lag  State      Sync State  Sync Priority  Replication Slot
-----               --------   ---------  ---------  ----------  ---------  ---------  ----------  -----      ----------  -------------  ----------------
-cluster-example-2  0/6000060  0/6000060  0/6000060  0/6000060   00:00:00   00:00:00   00:00:00    streaming  async       0              active
-cluster-example-3  0/6000060  0/6000060  0/6000060  0/6000060   00:00:00   00:00:00   00:00:00    streaming  async       0              active
+Name               Sent LSN    Write LSN   Flush LSN   Replay LSN  Write Lag  Flush Lag  Replay Lag  State      Sync State  Sync Priority  Replication Slot
+----               --------    ---------   ---------   ----------  ---------  ---------  ----------  -----      ----------  -------------  ----------------
+cluster-example-2  0/06055490  0/06055490  0/06055490  0/06055490  00:00:00   00:00:00   00:00:00    streaming  async       0              active
+cluster-example-3  0/06055490  0/06055490  0/06055490  0/06055490  00:00:00   00:00:00   00:00:00    streaming  async       0              active
 
 Instances status
 Name               Current LSN  Replication role  Status  QoS         Manager Version  Node
 ----               -----------  ----------------  ------  ---         ---------------  ----
-cluster-example-1  0/6000060    Primary           OK      BestEffort  1.30.0           cnpg-control-plane
-cluster-example-2  0/6000060    Standby (async)   OK      BestEffort  1.30.0           cnpg-control-plane
-cluster-example-3  0/6000060    Standby (async)   OK      BestEffort  1.30.0           cnpg-control-plane
+cluster-example-1  0/06055490   Primary           OK      BestEffort  1.31.0           cnpg-control-plane
+cluster-example-2  0/06055490   Standby (async)   OK      BestEffort  1.31.0           cnpg-control-plane
+cluster-example-3  0/06055490   Standby (async)   OK      BestEffort  1.31.0           cnpg-control-plane
 ```
 
 This tool becomes indispensable as it provides essential insights into your
