@@ -37,6 +37,13 @@ write access to just so an application team can manage its own credentials.
 Version 1.30 finally gives roles
 [an object of their own](https://cloudnative-pg.io/docs/current/declarative_role_management#the-databaserole-resource).
 
+_Update, 18 December 2026: CloudNativePG 1.31 was released on 10 December and
+builds on everything below. It delivers the privilege management I listed at
+the end of this post, lets you set the lifetime of a role's certificate, and
+adds generated passwords for roles that still need one. I have marked the
+affected paragraphs and rewritten the last section. See also my
+[1.31 article]({{< relref "../20261210-cloudnativepg-1-31/index.md" >}})._
+
 ## Why roles deserved their own resource
 
 PostgreSQL has three genuinely global objects that sit outside any single
@@ -74,6 +81,14 @@ more. The application team gets full control over the roles their workload
 needs, without ever seeing, let alone editing, the `Cluster` resource. That
 is the separation of concerns principle actually enforced by the Kubernetes
 API server, not just by convention or code review discipline.
+
+One caveat, documented with 1.31: write access to a `DatabaseRole` is not as
+harmless as it looks. A user who can write these objects can make the instance
+service account read any `Secret` in the namespace whose name they know (for
+example through `password.secret`), and the documentation now states that write
+access to a `Cluster`, `Pooler` or `DatabaseRole` is equivalent to PostgreSQL
+superuser access. Grant it only to users who are allowed to read those
+`Secret`s anyway, and bind it to trusted automation.
 
 For any new role, I would reach for `DatabaseRole` over `managed.roles` by
 default now. There is no functional regression in doing so, and the RBAC and
@@ -128,7 +143,9 @@ on whoever remembers to script them. `clientCertificate` on a `DatabaseRole`
 makes the certificate part of the role's declared state instead of a
 one-time side effect: the operator renews it on the same schedule it already
 applies to `streaming_replica`, and removes the `Secret` automatically when
-you disable the feature or delete the role.
+you disable the feature or delete the role. Since 1.31 the `clientCertificate`
+stanza also accepts optional `duration` and `renewBefore` fields, which
+override the operator-wide defaults for that role alone.
 
 `login: true` is mandatory when `clientCertificate` is enabled: the operator
 validates this at admission and rejects the resource otherwise, which is a
@@ -409,47 +426,63 @@ one of these resources at a different cluster never had well-defined
 semantics, and now it is rejected rather than silently doing something you
 did not intend.
 
-## The job isn't finished
+## The job is nearly finished
 
-`DatabaseRole` and `Database` now cover identity and existence: who a role
-is, what it can authenticate as and which databases exist. What they don't
-cover yet is the privilege surface underneath, and that gap is the next
-thing we are working on, targeting the 1.31 milestone:
+`DatabaseRole` and `Database` cover identity and existence: who a role is, what
+it can authenticate as and which databases exist. When I first published this
+post, what they did not cover was the privilege surface underneath, and I
+listed three issues targeting the 1.31 milestone. CloudNativePG 1.31 delivers
+that work:
 
-- [#10826](https://github.com/cloudnative-pg/cloudnative-pg/issues/10826)
-  proposes a `permissions` stanza on the `Database` CRD for database-level
-  `GRANT`/`REVOKE`, using the same explicit `{name, type: grant|revoke}`
-  shape already merged for FDW and foreign server usage. The headline case
-  is `REVOKE CONNECT ON DATABASE x FROM PUBLIC`: PostgreSQL grants `CONNECT`
-  and `TEMPORARY` to `PUBLIC` by default, so almost every production setup
-  has to claw that back by hand today.
-- [#7872](https://github.com/cloudnative-pg/cloudnative-pg/issues/7872) does
-  the equivalent one level down, adding `CREATE` and `USAGE` grants
-  alongside the existing `owner` field on a `Database`'s `schemas` stanza.
-- [#10831](https://github.com/cloudnative-pg/cloudnative-pg/issues/10831)
-  builds on both to make "revoke `CONNECT` from `PUBLIC`" the default
-  posture across every database CloudNativePG manages: the `postgres`
-  maintenance database, the bootstrapped application database and any
-  `Database` CRD object alike. It has to land opt-in first: flipping
-  PostgreSQL's open-by-default connection model unconditionally would break
-  workloads that rely on it, so this is a deprecation window, not a
-  same-release switch.
+- The `Database` resource has a `.spec.permissions` stanza that grants and
+  revokes `CONNECT`, `CREATE` and `TEMPORARY`
+  ([#10826](https://github.com/cloudnative-pg/cloudnative-pg/issues/10826)).
+  The operator reads the current privileges, runs `GRANT` or `REVOKE` only when
+  something differs and reports the outcome in the status. The headline case is
+  `REVOKE CONNECT ON DATABASE x FROM PUBLIC`, which almost every production
+  setup used to do by hand.
+- Schema entries accept a `permissions` field for `USAGE` and `CREATE`,
+  alongside `owner` and `ensure`
+  ([#7872](https://github.com/cloudnative-pg/cloudnative-pg/issues/7872)).
+- `CONNECT` is now revoked from `PUBLIC` by default on `postgres`, `template1`,
+  the application database of an `initdb` cluster and every database created
+  from a `Database` resource
+  ([#10831](https://github.com/cloudnative-pg/cloudnative-pg/issues/10831)).
+  The `cnpg_metrics_exporter` role keeps `CONNECT`. An upgrade never touches
+  the privileges of existing databases.
 
-That is deliberately where the scope stops. CloudNativePG manages
-global and schema-level objects: roles, databases, tablespaces and now the
-grants that sit on top of them. It has no intention of reaching further down
-into individual tables, views or other schema-scoped objects. That is the
-job of schema migration tools such as
+For the example in this post nothing changes, because `app` owns the `app`
+database. Any other role, such as a managed role, must now own the database or
+receive `CONNECT` explicitly, for instance through `.spec.permissions`. A
+`Pooler` with a custom authentication method needs `CONNECT` on `postgres` for
+the role that runs its `auth_query`. Read the
+["Upgrading to 1.31.0"](https://cloudnative-pg.io/docs/1.31/installation_upgrade#upgrading-to-1310)
+section before you upgrade.
+
+Passwords are the other change worth knowing about. A `DatabaseRole` can now
+carry a `password` stanza: the operator generates the password, stores it in a
+`kubernetes.io/basic-auth` `Secret` and rotates it with `duration` and
+`renewBefore`. The `passwordSecret` and `disablePassword` fields are deprecated
+in its favour. I covered it in
+[CNPG Recipe 28]({{< relref "../20261024-generated-role-passwords/index.md" >}}).
+Certificates remain my first choice, but when a legacy client cannot present
+one, a generated and rotated password beats a hand-made one.
+
+The scope still stops where it did. CloudNativePG manages global and
+schema-level objects: roles, databases, tablespaces and now the grants that sit
+on top of them. It has no intention of reaching further down into individual
+tables, views or other schema-scoped objects. That is the job of schema
+migration tools such as
 [Atlas](https://atlasgo.io/integrations/kubernetes/quickstart) or
-[SchemaHero](https://schemahero.io/), and duplicating
-it inside the operator would blur a boundary that already works well.
+[SchemaHero](https://schemahero.io/), and duplicating it inside the operator
+would blur a boundary that already works well.
 
-Once those three land, CloudNativePG will own the full declarative path from
-"this role exists" through to "this is exactly what it is allowed to touch,
-down to the schema", with no post-init SQL script standing in the gap. That
-is the standard I think a Kubernetes-native Postgres operator should be held
-to, and roles and certificates in 1.30 are the foundation it is built on,
-not the finish line.
+What remains open is the empty cluster bootstrap
+([#3242](https://github.com/cloudnative-pg/cloudnative-pg/issues/3242)):
+a cluster that creates no default `app` role and database, leaving
+`DatabaseRole` and `Database` objects as the only source of identities. Until
+it lands, the explicit `hostnossl ... reject` rule shown above is what keeps
+the generated `app` password out of reach.
 
 ---
 
