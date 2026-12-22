@@ -12,7 +12,7 @@ _What CloudNativePG 1.31 brings to PostgreSQL credentials: a `DatabaseRole`
 can now generate its own password, keep it in a Secret the operator owns, shape
 it with criteria and rotate it on a schedule, with PostgreSQL enforcing the
 lifetime through `VALID UNTIL`. The recipe walks through the feature on a local
-Kind cluster built with the CNPG Playground._
+Kind cluster._
 
 <!--more-->
 
@@ -44,34 +44,24 @@ long-standing issue
 
 ## Setting up a local test environment
 
-You need a Kubernetes cluster with CloudNativePG 1.31 installed. The fastest
-way to get one on your laptop is the
-[CNPG Playground]({{< relref "../20240920-cnpg-playground/index.md" >}}), which
-provisions Kind clusters and deploys the latest stable release of the operator
-(1.31.0 at the time of writing), together with cert-manager and a
-`ClusterImageCatalog` with the latest PostgreSQL images.
-
-The prerequisites are [Docker](https://www.docker.com/),
-[Kind](https://kind.sigs.k8s.io/), `kubectl`, the
-[`cnpg` plugin](https://cloudnative-pg.io/docs/current/kubectl-plugin/) and
-[`cmctl`](https://cert-manager.io/docs/reference/cmctl/). This recipe needs a
-single cluster, so pass `setup.sh` one arbitrary region name. The
-`REQUIREMENTS_ONLY` variable skips the demo databases:
+You need a Kubernetes cluster with CloudNativePG 1.31 installed, and a plain
+kind cluster is enough. If you have not used kind before, my first recipe
+([Recipe 1]({{< relref "../20240303-recipe-local-setup/index.md" >}}))
+walks through it. In short:
 
 ```sh
-git clone https://github.com/cloudnative-pg/cnpg-playground.git
-cd cnpg-playground
+kind create cluster --name cnpg
 
-# Create a single local Kind cluster, labelled "passwords"
-./scripts/setup.sh passwords
+kubectl apply --server-side -f \
+  https://raw.githubusercontent.com/cloudnative-pg/cloudnative-pg/release-1.31/releases/cnpg-1.31.0.yaml
 
-# Deploy CloudNativePG, cert-manager and the image catalog only
-REQUIREMENTS_ONLY=true ./demo/setup.sh
+kubectl rollout status deployment \
+  -n cnpg-system cnpg-controller-manager
 ```
 
-The playground configures `kubectl` for you, and `./scripts/info.sh` prints the
-context to use. When you are done, `./scripts/teardown.sh` removes everything.
-The environment is for learning only, so do not use it for production.
+The operator creates its PostgreSQL pods with PostgreSQL 19 by default, which is
+what the examples below run on. When you are done,
+`kind delete cluster --name cnpg` removes everything.
 
 {{< alert "circle-info" >}}
 If you already have a cluster, install the operator following the
@@ -155,7 +145,7 @@ the expiration of the generated password:
 
 ```console
 $ kubectl cnpg psql acdc
-psql (18.6 (Debian 18.6-1.pgdg13+2))
+psql (19.0 (Debian 19.0-2.pgdg13+1))
 Type "help" for help.
 
 postgres=# SELECT rolname, rolcanlogin, rolvaliduntil
@@ -295,8 +285,9 @@ has the full transition table.
 
 Does this make the External Secrets Operator (ESO) redundant? Not at all, and
 I tested the integration too. If your organisation already keeps credentials
-in a vault and distributes them with ESO, `mode: secret` pointing at the Secret that ESO
-produces remains the right choice, and the documentation now includes a
+in a vault and distributes them with ESO, `mode: secret` pointing at the
+Secret that ESO produces remains the right choice, and the documentation now
+includes a
 [worked example](https://cloudnative-pg.io/docs/current/cncf-projects/external-secrets#managing-the-password-of-a-databaserole)
 with ESO's password generator. `mode: generate` is for the many cases where
 nothing external is needed: the credential is born, lives and dies with the
@@ -308,14 +299,15 @@ work.
 With generated passwords, a `DatabaseRole` becomes a complete declaration of
 an identity: its attributes, its authentication (a password, a client
 certificate or both) and the lifecycle of its credentials. Rotation is a
-field, not a cron job, and the lifetime is enforced by PostgreSQL through `VALID UNTIL`
-rather than by good intentions.
+field, not a cron job, and the lifetime is enforced by PostgreSQL through
+`VALID UNTIL` rather than by good intentions.
 
 1.31 also adds optional `duration` and `renewBefore` fields to the
 `clientCertificate` stanza of a `DatabaseRole` (which I covered in
 [Recipe 25]({{< relref "../20260706-databaserole-tls-client-certificates/index.md" >}})),
 so that certificates get the same lifecycle controls as passwords, per role
-rather than operator-wide.
+rather than operator-wide. I cover it in
+[Recipe 29]({{< relref "../20261222-databaserole-certificate-lifetimes/index.md" >}}).
 
 Now that the feature is released, your feedback matters more than ever. Tell
 us what works, what surprises you and what is missing, by opening an issue or

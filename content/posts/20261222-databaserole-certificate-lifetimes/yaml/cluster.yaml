@@ -1,0 +1,13 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Cluster
+metadata:
+  name: acdc
+spec:
+  instances: 1
+
+  postgresql:
+    pg_hba:
+      - hostssl app brian all cert
+
+  storage:
+    size: 1Gi

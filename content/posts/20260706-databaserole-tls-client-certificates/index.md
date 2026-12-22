@@ -39,8 +39,9 @@ Version 1.30 finally gives roles
 
 _Update, 18 December 2026: CloudNativePG 1.31 was released on 10 December and
 builds on everything below. It delivers the privilege management I listed at
-the end of this post, lets you set the lifetime of a role's certificate, and
-adds generated passwords for roles that still need one. I have marked the
+the end of this post, lets you set the lifetime of a role's certificate (see
+[Recipe 29]({{< relref "../20261222-databaserole-certificate-lifetimes/index.md" >}})),
+and adds generated passwords for roles that still need one. I have marked the
 affected paragraphs and rewritten the last section. See also my
 [1.31 article]({{< relref "../20261210-cloudnativepg-1-31/index.md" >}})._
 
@@ -145,7 +146,9 @@ one-time side effect: the operator renews it on the same schedule it already
 applies to `streaming_replica`, and removes the `Secret` automatically when
 you disable the feature or delete the role. Since 1.31 the `clientCertificate`
 stanza also accepts optional `duration` and `renewBefore` fields, which
-override the operator-wide defaults for that role alone.
+override the operator-wide defaults for that role alone. I cover them, and what
+a renewal does to connected clients, in
+[Recipe 29]({{< relref "../20261222-databaserole-certificate-lifetimes/index.md" >}}).
 
 `login: true` is mandatory when `clientCertificate` is enabled: the operator
 validates this at admission and rejects the resource otherwise, which is a

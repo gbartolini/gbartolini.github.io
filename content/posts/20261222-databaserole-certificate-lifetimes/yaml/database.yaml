@@ -1,0 +1,13 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: Database
+metadata:
+  name: acdc-app
+spec:
+  cluster:
+    name: acdc
+  name: app
+  owner: app
+  permissions:
+    connect:
+      - name: brian
+        type: grant

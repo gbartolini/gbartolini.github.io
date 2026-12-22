@@ -1,0 +1,14 @@
+apiVersion: postgresql.cnpg.io/v1
+kind: DatabaseRole
+metadata:
+  name: brian
+spec:
+  cluster:
+    name: acdc
+  name: brian
+  login: true
+  clientCertificate:
+    enabled: true
+    duration: 5m
+    renewBefore: 1m
+  databaseRoleReclaimPolicy: delete
